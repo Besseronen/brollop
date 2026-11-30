@@ -198,6 +198,7 @@ body:not(.adm) #fab{display:none!important}
 <div id="fmt"><button data-c="bold">Fet</button><button data-c="italic">Kursiv</button><button data-c="link">Länk</button><button data-c="unlink">Ta bort länk</button></div>
 <button id="fab">✎ Redigera</button><div id="panel"></div>
 <script>
+const OSA_SHEET='';/* Google Sheets-webbadress (Apps Script) – lämnas tom tills den är inlagd */
 const SRC0='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
 const HF=['Cormorant Garamond','Playfair Display','Great Vibes','Lora','Montserrat','Open Sans','Inter'],BF=['Lora','Open Sans','Cormorant Garamond','Montserrat','Inter','Playfair Display'];
 const SK='wedding-site-v2',uid=()=>Math.random().toString(36).slice(2,8);
@@ -418,10 +419,21 @@ function thanks(yes,gn){const tw=gn>1;const m=document.createElement('div');m.st
 const gNames=box=>{const g=box.querySelector('select[data-g]');const n=g?(parseInt(g.value)||1):1;return [1,2].slice(0,n).map(k=>(box.querySelector(`[data-gname="${k}"]`)||{}).value||'')};
 function alkRefresh(box){const sb=box.querySelector('[data-send]');if(!sb)return;const b=get(sb.dataset.send),g=box.querySelector('select[data-g]'),n=g?(parseInt(g.value)||1):1,nm=gNames(box);
  box.querySelectorAll('[data-gi="2"]').forEach(e=>e.style.display=n>=2?'':'none');
+ (b.fields||[]).forEach((fd,i)=>{if(fd.t!=='select'||!/kommer/i.test(strip(fd.l||'')))return;const fe=box.querySelectorAll('.fld')[i];if(!fe||edit)return;const tr=s=>n>=2?s.replace(/\bJag\b/g,'Vi').replace(/\bjag\b/g,'vi').replace(/\bdu\b/g,'ni').replace(/\bDu\b/g,'Ni'):s,lb=fe.querySelector('.fl');if(lb){const nl=tr(san(fd.l||''));if(lb.innerHTML!==nl)lb.innerHTML=nl}const sel=fe.querySelector('select');if(sel){const os=strip(fd.o||'').split(',').map(o=>tr(o.trim()));if([...sel.options].map(o=>o.text).join('|')!==os.join('|')){const ix=sel.selectedIndex;sel.innerHTML=os.map(o=>`<option>${esc(o)}</option>`).join('');sel.selectedIndex=Math.min(ix,os.length-1)}}});
  (b.fields||[]).forEach((fd,i)=>{if(fd.t!=='alk')return;const fe=box.querySelectorAll('.fld')[i];if(!edit){const lb=fe.querySelector('.fl');if(lb){const nl=san(fd.l||'').replace(/([dD])u\/([nN])i/g,(m,x,y)=>n>=2?y+'i':x+'u');if(lb.innerHTML!==nl)lb.innerHTML=nl}}const c=fe.querySelector('[data-alk]'),prev=[...c.querySelectorAll('input')].findIndex(r=>r.checked),last=c.dataset.n;
   let opts=strip(n>=2?(fd.o2||''):(fd.o1||'')).split(';').map(x=>x.trim()).filter(Boolean).map(x=>x.replace('{1}',(nm[0]||'').trim()||'person 1').replace('{2}',(nm[1]||'').trim()||'person 2'));
   const key=String(n),idx=last===key?prev:-1;c.dataset.n=key;const nmk='alk'+Math.random().toString(36).slice(2,6);
   c.innerHTML=opts.map((o,k)=>`<label><input type="radio" name="${nmk}"${k===idx?' checked':''}> <span>${esc(o)}</span></label>`).join('')})}
+function osaRows(rows,fields,names,yes){const n=Math.max(1,names.length),P=names.map(nm=>({'Namn':(nm||'').trim(),'Antal i sällskapet':String(n)}));
+ const all=(k,v)=>P.forEach(p=>p[k]=v);
+ rows.forEach(r=>{const fd=fields[r.i]||{},lab=r.l,v=r.v==null?'':r.v;if(fd.t==='guests')return;
+  if(fd.t==='select'&&/kommer/i.test(lab)){all('Kommer',yes?'Ja':'Nej');return}
+  if(fd.t==='alk'){P.forEach((p,k)=>{let a='Ja';if(/^\s*nej/i.test(v))a='Nej';else{const m=v.match(/bara f(?:ö|o)r\s+(.+)$/i);if(m)a=(m[1].trim().toLowerCase()===(p['Namn']||'person '+(k+1)).toLowerCase())?'Ja':'Nej'}p['Alkoholpaket']=a});return}
+  if(/låt/i.test(lab)){const it=v.split(/\n|;|,|\/|&|\boch\b/i).map(s=>s.trim()).filter(s=>s&&s!=='-'),per=Math.ceil(it.length/n)||1;P.forEach((p,k)=>p['Låt']=it.slice(k*per,(k+1)*per).join(', '));return}
+  if(/allerg|special/i.test(lab)){all('Allergier / specialkost',v);return}
+  if(/sover|boende|rönneberga/i.test(lab)){all('Sover kvar',v);return}
+  all(lab,v)});
+ return P}
 async function sendRsvp(a,test){const b=get(a.dataset.send),box=a.closest('.rsvp'),F=[...box.querySelectorAll('.fld')],fields=b.fields||[];
  let bad=null;const mark=(el,v,r)=>{el.style.borderColor='';if(r&&!v){el.style.borderColor='#c0392b';bad=bad||el}};const rows=[];
  F.forEach((x,i)=>{const fd=fields[i]||{},lab=strip(x.querySelector('.fl').innerHTML);
@@ -433,6 +445,7 @@ async function sendRsvp(a,test){const b=get(a.dataset.send),box=a.closest('.rsvp
  if(test){toast('Testläge: inget mejl skickades',3500);thanks(yes,gn);return}
  const nm=(rows.find(r=>/namn/i.test(r.l))||{}).v||'';const old=a.innerHTML;a.style.pointerEvents='none';a.textContent='Skickar…';
  const data={_subject:'OSA från '+(nm||'gäst'),_template:'table',_captcha:'false'};rows.forEach(r=>data[r.l]=r.v||'-');
+ if(OSA_SHEET){try{fetch(OSA_SHEET,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({rows:osaRows(rows,fields,gNames(box),yes)}),keepalive:true}).catch(()=>{})}catch(e){}}
  let why='';try{const res=await fetch('https://formsubmit.co/ajax/'+encodeURIComponent(b.email),{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(data)});const j=await res.json().catch(()=>({}));if(!res.ok||j.success==='false'||j.success===false){why='Tjänsten svarade: '+(j.message||res.status);throw 0}
   try{localStorage.setItem('osa-done','1')}catch(e){}thanks(yes,gn);rows.forEach(r=>{if(r.el.tagName==='INPUT'&&r.el.type!=='radio')r.el.value='';if(r.el.hasAttribute&&r.el.hasAttribute('data-alk'))r.el.querySelectorAll('input').forEach(x=>x.checked=false)})}
  catch(e){if(!why)why='Anslutningen blockerades ('+((e&&e.message)||'okänt fel')+')';toast('Det gick inte att skicka direkt. '+why+' – öppnar ditt mejlprogram i stället.',9000);location.href='mailto:'+b.email+'?subject='+encodeURIComponent(data._subject)+'&body='+encodeURIComponent(rows.map(r=>r.l+': '+(r.v||'-')).join('\n'))}
